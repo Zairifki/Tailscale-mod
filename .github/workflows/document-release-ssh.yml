@@ -1,0 +1,75 @@
+name: Add SSH installation instructions to existing releases
+on:
+  push:
+    branches: ['docs/ssh-release-guides']
+    paths: ['.github/workflows/document-release-ssh.yml']
+permissions:
+  contents: read
+jobs:
+  docs:
+    if: github.repository == 'Zairifki/Tailscale-mod' && github.ref == 'refs/heads/docs/ssh-release-guides'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Zairifki/Tailscale-mod
+    steps:
+      - name: Append release-specific SSH instructions without changing assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh release view 'v1.0.0-r1' --json body --jq .body > current.md
+          if grep -Fq '<!-- hornet-ssh-guide-v1 -->' current.md; then
+            echo 'v1.0.0-r1: SSH guide already present'
+          else
+            cat >> current.md <<'HORNET_SSH_GUIDE'
+          
+          <!-- hornet-ssh-guide-v1 -->
+          
+          ## Pasang melalui SSH pada OpenWrt
+          
+          Log masuk sebagai `root` pada router. Pilih **satu sahaja** format yang sepadan dengan pengurus pakej firmware. Pastikan ruang storan, sambungan Internet, LuCI dan dependencies yang sesuai; buat sandaran konfigurasi. Jangan paksa pemasangan jika ada konflik.
+          
+          Memerlukan daemon `tailscaled` dan pakej Tailscale yang serasi dengan firmware/router. Jangan gantikan daemon dengan binaan untuk seni bina lain.
+          
+          ### APK (OpenWrt dengan apk)
+          
+          APK tempatan ini mungkin tidak ditandatangani. Arahan di bawah membenarkan **hanya fail tempatan yang telah disemak SHA-256** menggunakan `--allow-untrusted`; gunakan hanya jika anda mempercayai sumber dan menerima risiko. Tetapan kepercayaan sistem tidak diubah. Jika tidak, tunggu pakej bertandatangan.
+          
+          ```sh
+          (
+            set -e
+            command -v apk >/dev/null
+            d=$(mktemp -d /tmp/hornet.XXXXXX)
+            trap 'rm -rf "$d"' EXIT
+            cd "$d"
+            wget -O 'Tailscale-mod-1.0.0-r1.apk' 'https://github.com/Zairifki/Tailscale-mod/releases/download/v1.0.0-r1/Tailscale-mod-1.0.0-r1.apk'
+            echo '975cf6bbbb9d73037140bbb5b18e3d0b3b3690e0f8c0676cc37aa0bb82c3e644  Tailscale-mod-1.0.0-r1.apk' | sha256sum -c -
+            apk update
+            apk add --allow-untrusted './Tailscale-mod-1.0.0-r1.apk'
+          )
+          ```
+          
+          ### IPK (OpenWrt dengan opkg)
+          
+          ```sh
+          (
+            set -e
+            command -v opkg >/dev/null
+            d=$(mktemp -d /tmp/hornet.XXXXXX)
+            trap 'rm -rf "$d"' EXIT
+            cd "$d"
+            wget -O 'Tailscale-mod_1.0.0-r1_all.ipk' 'https://github.com/Zairifki/Tailscale-mod/releases/download/v1.0.0-r1/Tailscale-mod_1.0.0-r1_all.ipk'
+            echo 'b1b65d2e6812abc072541180208bbae64f7108bff67177810d27f90a57b14f18  Tailscale-mod_1.0.0-r1_all.ipk' | sha256sum -c -
+            opkg update
+            opkg install './Tailscale-mod_1.0.0-r1_all.ipk'
+          )
+          ```
+          
+          HORNET_SSH_GUIDE
+            gh release edit 'v1.0.0-r1' --notes-file current.md
+            gh release view 'v1.0.0-r1' --json body --jq .body | grep -F '<!-- hornet-ssh-guide-v1 -->'
+          fi
